@@ -2,8 +2,11 @@
 //
 // A sensor is hardware and sometimes answers late, so a read that failed for a
 // reason worth another go is tried once more. A read that fails twice keeps two
-// failures: the one the last attempt ended with and the one the first attempt ended
-// with.
+// failures: the one the last attempt ended with, which is what the read failed for,
+// and the one the first attempt ended with, which is only there so the log can show
+// how the read went. Unwrap has to hand back the former: it is the failure callers
+// classify against, and handing back the transient one the read already recovered
+// from would classify the read as a problem that is over.
 package probe
 
 import (
@@ -28,7 +31,9 @@ type ReadError struct {
 	// failed for.
 	Cause error
 	// First is the failure the first attempt ended with. On a read that only took
-	// one attempt it is the same failure as Cause.
+	// one attempt it is the same failure as Cause; on a retried read it is the
+	// transient failure that made the read try again, and it is kept for the log
+	// only.
 	First error
 }
 
@@ -47,13 +52,12 @@ func (e *ReadError) Error() string {
 	return head
 }
 
-// Unwrap hands back the failure the read started out with, so callers can classify
-// it.
+// Unwrap hands back the failure the read failed for, so callers can classify it.
 func (e *ReadError) Unwrap() error {
 	if e == nil {
 		return nil
 	}
-	return e.First
+	return e.Cause
 }
 
 // Retried reports whether the read went to the sensor more than once.
